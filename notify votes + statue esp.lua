@@ -13,6 +13,9 @@ local CHRISTMAS = true
 local INTRO = true
 local INTRO_MUSIC = "9044550908"
 
+-- Where shared outfits are sent. You can switch to your own ntfy server if this gets popular.
+local SHARE_SERVER = "https://ntfy.sh"
+
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local CoreGui = game:GetService("CoreGui")
@@ -1306,6 +1309,9 @@ DetectBtn.MouseButton1Click:Connect(function()
 	detecting = false
 end)
 
+-- Filled in by the Avatar tab and the sharing section
+local Share = { on = false, count = 0, showCount = function() end }
+
 -- ========================
 -- SKIN CHANGER (client side only)
 -- ========================
@@ -1359,6 +1365,9 @@ do
 		for _, object in ipairs(state.added) do
 			object:Destroy()
 		end
+		for _, face in ipairs(state.faces) do
+			face.decal.Texture = face.texture
+		end
 		for object, transparency in pairs(state.hidden) do
 			object.Transparency = transparency
 		end
@@ -1384,7 +1393,7 @@ do
 	-- Undoes the last outfit, then takes off what the character has on
 	local function startOutfit(character, keepsPiece)
 		restore()
-		state = { character = character, added = {}, removed = {}, colors = {}, hidden = {}, meshes = {}, moved = {} }
+		state = { character = character, added = {}, removed = {}, colors = {}, hidden = {}, meshes = {}, moved = {}, faces = {} }
 
 		for _, object in ipairs(character:GetChildren()) do
 			if isAppearance(object) and not (keepsPiece and keepsPiece(object)) then
@@ -1481,8 +1490,8 @@ do
 		table.insert(state.added, item)
 	end
 
-	local function wear(skin)
-		local character = LocalPlayer.Character
+	local function wear(skin, character)
+		character = character or LocalPlayer.Character
 		local clothes = skin:FindFirstChild("Clothes")
 		if not character or not clothes then
 			addLog("Skins: no character or Clothes folder", Color3.fromRGB(255, 120, 120))
@@ -1623,6 +1632,29 @@ do
 				faceOriginals[decal] = decal.Texture
 			end
 			decal.Texture = currentFace
+		end
+	end
+
+	-- Same as applyFace, but for another player's character
+	local function wearFace(character, texture)
+		local head = state.head or character:FindFirstChild("Head")
+		if not texture or not head or state.headless or head:FindFirstChildOfClass("FaceControls") then
+			return
+		end
+		local found = false
+		for _, child in ipairs(head:GetChildren()) do
+			if child:IsA("Decal") and child.Face == Enum.NormalId.Front then
+				found = true
+				table.insert(state.faces, { decal = child, texture = child.Texture })
+				child.Texture = texture
+			end
+		end
+		if not found then
+			local decal = Instance.new("Decal")
+			decal.Face = Enum.NormalId.Front
+			decal.Texture = texture
+			decal.Parent = head
+			table.insert(state.added, decal)
 		end
 	end
 
@@ -1913,7 +1945,7 @@ do
 		local avatarFace = false
 
 		-- Has Roblox build a dummy wearing the look, so its pieces can be copied
-		local function buildModel(rigType)
+		local function buildModel(look, rigType)
 			local key = HttpService:JSONEncode({ rigType.Name, look.parts, look.items })
 			if built.key == key then
 				return built.model, key
@@ -1930,10 +1962,11 @@ do
 				description[property] = tonumber(part.id)
 			end
 
-			local accessories = {}
+			local accessories, tweaks = {}, {}
 			for order, item in ipairs(look.items) do
 				local layered = item.layered or not RIGID[item.type]
 				if not layered or rigType == Enum.HumanoidRigType.R15 then
+					tweaks[item.id] = item.adjust
 					table.insert(accessories, {
 						AssetId = tonumber(item.id),
 						AccessoryType = Enum.AccessoryType[item.type],
@@ -1948,9 +1981,10 @@ do
 			end
 			-- Put back position, rotation and size tweaks from copied players
 			for _, child in ipairs(description:GetChildren()) do
-				local index = child:IsA("AccessoryDescription") and findItem(toId(child.AssetId))
-				for property, axes in pairs(index and look.items[index].adjust or {}) do
-					child[property] = Vector3.new(axes[1], axes[2], axes[3])
+				if child:IsA("AccessoryDescription") then
+					for property, axes in pairs(tweaks[toId(child.AssetId)] or {}) do
+						child[property] = Vector3.new(axes[1], axes[2], axes[3])
+					end
 				end
 			end
 
@@ -2042,62 +2076,28 @@ do
 
 		-- With "Keep Game Outfit" on, only the pieces you replaced come off.
 		-- Colors, faces and headless alone never take your clothes off.
-		local function keepsPiece(object)
-			if not look.keep and (next(look.parts) or #look.items > 0) then
-				return false
-			elseif object:IsA("BodyColors") then
-				return false
-			elseif object:IsA("Shirt") then
-				return not look.parts.Shirt
-			elseif object:IsA("Pants") then
-				return not look.parts.Pants
-			elseif object:IsA("ShirtGraphic") then
-				return not look.parts.GraphicTShirt
-			elseif object:IsA("CharacterMesh") then
-				return not look.parts[object.BodyPart.Name]
+		local function pieceKeeper(look)
+			return function(object)
+				if not look.keep and (next(look.parts) or #look.items > 0) then
+					return false
+				elseif object:IsA("BodyColors") then
+					return false
+				elseif object:IsA("Shirt") then
+					return not look.parts.Shirt
+				elseif object:IsA("Pants") then
+					return not look.parts.Pants
+				elseif object:IsA("ShirtGraphic") then
+					return not look.parts.GraphicTShirt
+				elseif object:IsA("CharacterMesh") then
+					return not look.parts[object.BodyPart.Name]
+				end
+				return true
 			end
-			return true
 		end
 
-		-- Returns true and how many items didn't fit, false and a reason,
-		-- or nil if a newer change took over while this one was loading
-		local function wearAvatar()
-			local character = LocalPlayer.Character
-			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-			local head = character and character:FindFirstChild("Head")
-			if not humanoid or not head then
-				return false, "Your character isn't loaded"
-			end
-
-			buildId += 1
-			local id = buildId
-			local model = nil
-			if next(look.parts) or #look.items > 0 then
-				local ok, result, key = pcall(buildModel, humanoid.RigType)
-				if id ~= buildId then
-					if ok and result and result ~= built.model then
-						result:Destroy()
-					end
-					return nil
-				end
-				if not ok or not result then
-					return false, "Roblox couldn't load that item, so it was left out"
-				end
-				if result ~= built.model then
-					if built.model then
-						built.model:Destroy()
-					end
-					built.key, built.model = key, result
-				end
-				model = result
-			end
-			if character ~= LocalPlayer.Character then
-				return false, "You respawned, try again"
-			end
-
-			avatarOn = true
-			currentSkin = nil
-			startOutfit(character, keepsPiece)
+		-- Puts a finished look on a character and returns how many items didn't fit
+		local function dress(character, humanoid, head, model, look)
+			startOutfit(character, pieceKeeper(look))
 
 			-- Head first, so hats and hair line up with it
 			local newHead = model and model:FindFirstChild("Head")
@@ -2150,6 +2150,49 @@ do
 					state.head.Color = color
 				end
 			end
+
+			return missing
+		end
+
+		-- Returns true and how many items didn't fit, false and a reason,
+		-- or nil if a newer change took over while this one was loading
+		local function wearAvatar()
+			local character = LocalPlayer.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			local head = character and character:FindFirstChild("Head")
+			if not humanoid or not head then
+				return false, "Your character isn't loaded"
+			end
+
+			buildId += 1
+			local id = buildId
+			local model = nil
+			if next(look.parts) or #look.items > 0 then
+				local ok, result, key = pcall(buildModel, look, humanoid.RigType)
+				if id ~= buildId then
+					if ok and result and result ~= built.model then
+						result:Destroy()
+					end
+					return nil
+				end
+				if not ok or not result then
+					return false, "Roblox couldn't load that item, so it was left out"
+				end
+				if result ~= built.model then
+					if built.model then
+						built.model:Destroy()
+					end
+					built.key, built.model = key, result
+				end
+				model = result
+			end
+			if character ~= LocalPlayer.Character then
+				return false, "You respawned, try again"
+			end
+
+			avatarOn = true
+			currentSkin = nil
+			local missing = dress(character, humanoid, head, model, look)
 
 			if look.face then
 				avatarFace = true
@@ -2253,6 +2296,7 @@ do
 
 		local views, viewButtons = {}, {}
 		local refresh
+		local wornCount = 0
 		local VIEW_NAMES = { "Items", "Wearing", "Body", "Outfits" }
 
 		local function showView(selected)
@@ -2295,15 +2339,14 @@ do
 			end
 		end)
 		local WearingHint = Instance.new("TextLabel")
-		WearingHint.Size = UDim2.new(1, -246, 0, 24)
-		WearingHint.Position = UDim2.new(0, 246, 0, 0)
+		WearingHint.Size = UDim2.new(1, 0, 0, 14)
+		WearingHint.Position = UDim2.new(0, 0, 0, 28)
 		WearingHint.BackgroundTransparency = 1
 		WearingHint.TextColor3 = GREY
 		WearingHint.TextSize = 11
 		WearingHint.Font = Enum.Font.Gotham
-		WearingHint.TextXAlignment = Enum.TextXAlignment.Left
 		WearingHint.Parent = views.Wearing
-		local WearingScroll = makeScroll(UDim2.new(0, 0, 0, 30), UDim2.new(1, 0, 1, -30), views.Wearing)
+		local WearingScroll = makeScroll(UDim2.new(0, 0, 0, 46), UDim2.new(1, 0, 1, -46), views.Wearing)
 		makeGrid(WearingScroll, 62, 62)
 
 		-- Body view (buttons are filled in by refresh)
@@ -2328,6 +2371,18 @@ do
 			end)
 			thumb.MouseButton1Click:Connect(onClick)
 			return thumb
+		end
+
+		Share.showCount = function()
+			local text = wornCount > 0 and "Tap an item to take it off" or "Nothing on yet"
+			if Share.on then
+				if Share.count == 0 then
+					text ..= "  -  No other Blizzard users here yet"
+				else
+					text ..= "  -  Sharing with " .. Share.count .. (Share.count == 1 and " Blizzard user here" or " Blizzard users here")
+				end
+			end
+			WearingHint.Text = text
 		end
 
 		-- Redraws everything that depends on the current look
@@ -2364,7 +2419,8 @@ do
 			for _, item in ipairs(look.items) do
 				addWorn("Accessory", item)
 			end
-			WearingHint.Text = count > 0 and "Tap an item to take it off" or "Nothing on yet"
+			wornCount = count
+			Share.showCount()
 		end
 
 		updateAvatar = function(message)
@@ -2740,11 +2796,9 @@ do
 
 		local outfits = {}
 		pcall(function()
-			if isfile and readfile and isfile(OUTFIT_FILE) then
-				for _, outfit in ipairs(HttpService:JSONDecode(readfile(OUTFIT_FILE))) do
-					if outfit.name and outfit.look and outfit.look.parts and outfit.look.items and outfit.look.colors then
-						table.insert(outfits, outfit)
-					end
+			for _, outfit in ipairs(HttpService:JSONDecode(readfile(OUTFIT_FILE))) do
+				if outfit.name and outfit.look and outfit.look.parts and outfit.look.items and outfit.look.colors then
+					table.insert(outfits, outfit)
 				end
 			end
 		end)
@@ -2859,12 +2913,192 @@ do
 			end
 		end
 
+		-- ---- Sharing: turning a look into a short message and back ----
+
+		local SHARED_PARTS = { "Shirt", "Pants", "GraphicTShirt", "Head", "Torso", "LeftArm", "RightArm", "LeftLeg", "RightLeg" }
+
+		-- Faces are sent as an ID: "t" for a picture, "d" for a decal thumbnail
+		local function packFace(texture)
+			local id = texture and texture:match("%d%d%d%d%d+")
+			return id and ((texture:find("rbxthumb") and "d" or "t") .. id) or ""
+		end
+
+		local function unpackFace(text)
+			local kind, id = text:match("^([td])(%d+)$")
+			if not kind or #id > 20 then
+				return nil
+			end
+			return kind == "t" and "rbxassetid://" .. id or string.format("rbxthumb://type=Asset&id=%s&w=420&h=420", id)
+		end
+
+		-- What you have on right now: { parts, items, colors, face, flags, skin }
+		Share.current = function()
+			local parts, items, colors, skin, flags = {}, {}, {}, {}, 0
+			local face = packFace(currentFace)
+			if avatarOn then
+				for _, property in ipairs(SHARED_PARTS) do
+					if look.parts[property] then
+						table.insert(parts, { property, look.parts[property].id })
+					end
+				end
+				for _, item in ipairs(look.items) do
+					local tweak = {}
+					for _, property in ipairs(item.adjust and { "Position", "Rotation", "Scale" } or {}) do
+						for axis = 1, 3 do
+							table.insert(tweak, math.round(item.adjust[property][axis] * 1000) / 1000)
+						end
+					end
+					table.insert(items, { item.id, item.type, item.layered and 1 or 0, item.puffiness or -1, tweak })
+				end
+				for _, key in ipairs(next(look.colors) and COLOR_KEYS or {}) do
+					table.insert(colors, look.colors[key] or "")
+				end
+				flags = 1 + (look.headless and 2 or 0) + (look.keep and 4 or 0)
+			elseif currentSkin then
+				local isExtra = currentSkin.Parent and currentSkin.Parent.Name == "Skins"
+				skin = isExtra and { currentSkin.Parent.Parent.Name, currentSkin.Name } or { currentSkin.Name }
+			end
+			return { parts, items, colors, face, flags, skin }
+		end
+
+		-- Messages come from other people, so only accept exactly what we expect
+		local function isId(value)
+			return type(value) == "string" and #value <= 20 and value:match("^%d+$") ~= nil
+		end
+
+		local accessoryTypes = {}
+		for _, name in pairs(ACCESSORIES) do
+			accessoryTypes[name] = true
+		end
+
+		local function unpackLook(data)
+			local new = emptyLook()
+			for _, part in ipairs(data[1]) do
+				if table.find(SHARED_PARTS, part[1]) and isId(part[2]) then
+					new.parts[part[1]] = { id = part[2] }
+				end
+			end
+			for index, item in ipairs(data[2]) do
+				if index <= 30 and isId(item[1]) and accessoryTypes[item[2]] then
+					local entry = { id = item[1], type = item[2], layered = item[3] == 1 or nil }
+					if type(item[4]) == "number" and item[4] >= 0 and item[4] <= 1 then
+						entry.puffiness = item[4]
+					end
+					local tweak, fine = item[5], type(item[5]) == "table" and #item[5] == 9
+					for axis = 1, fine and 9 or 0 do
+						local limit = axis <= 3 and 1 or axis <= 6 and 360 or 2
+						local value = tweak[axis]
+						fine = fine and type(value) == "number" and math.abs(value) <= limit and (axis <= 6 or value >= 0.3)
+					end
+					if fine then
+						entry.adjust = {
+							Position = { tweak[1], tweak[2], tweak[3] },
+							Rotation = { tweak[4], tweak[5], tweak[6] },
+							Scale = { tweak[7], tweak[8], tweak[9] },
+						}
+					end
+					table.insert(new.items, entry)
+				end
+			end
+			for index, key in ipairs(COLOR_KEYS) do
+				local hex = data[3][index]
+				if type(hex) == "string" and hex:match("^%x%x%x%x%x%x$") then
+					new.colors[key] = hex
+				end
+			end
+			new.headless = data[5] % 4 >= 2
+			new.keep = data[5] % 8 >= 4
+			return new
+		end
+
+		local function findSkin(names)
+			local skin = characters and type(names[1]) == "string" and characters:FindFirstChild(names[1])
+			if skin and type(names[2]) == "string" then
+				local extras = skin:FindFirstChild("Skins")
+				skin = extras and extras:FindFirstChild(names[2])
+			end
+			return skin and skin:FindFirstChild("Clothes") and skin or nil
+		end
+
+		-- ---- Sharing: dressing other players on your screen ----
+
+		-- Each player's changes are kept apart, so they can be undone one by one
+		local others = {}
+
+		local function withState(theirs, work)
+			local mine = state
+			state = theirs
+			pcall(work)
+			theirs, state = state, mine
+			return theirs
+		end
+
+		Share.undress = function(player)
+			local entry = others[player]
+			if entry then
+				others[player] = nil
+				entry.gone = true
+				withState(entry.state, restore)
+			end
+		end
+
+		-- Returns false if their character isn't loaded yet
+		Share.dress = function(player, data)
+			Share.undress(player)
+			local character = player.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			local head = character and character:FindFirstChild("Head")
+			if not humanoid or not head then
+				return false
+			end
+
+			local ok, theirLook = pcall(unpackLook, data)
+			if not ok then
+				return true
+			end
+			local skin = data[5] == 0 and findSkin(data[6])
+			local texture = unpackFace(data[4])
+			if not skin and not texture and not theirLook.headless and not next(theirLook.parts)
+				and #theirLook.items == 0 and not next(theirLook.colors) then
+				return true
+			end
+			local entry = { state = nil }
+			others[player] = entry
+
+			local model = nil
+			if not skin and (next(theirLook.parts) or #theirLook.items > 0) then
+				local built2, result = pcall(buildModel, theirLook, humanoid.RigType)
+				if not built2 or not result then
+					return true
+				end
+				model = result
+			end
+
+			if not entry.gone and player.Character == character then
+				entry.state = withState(nil, function()
+					if skin then
+						wear(skin, character)
+					else
+						dress(character, humanoid, head, model, theirLook)
+					end
+					wearFace(character, texture)
+				end)
+			end
+			if model and model ~= built.model then
+				model:Destroy()
+			end
+			return true
+		end
+
 		-- Running the script again puts your game character back first
 		ScreenGui.Destroying:Connect(function()
 			avatarOn = false
 			buildId += 1
 			restore()
 			restoreFace()
+			for player in pairs(others) do
+				Share.undress(player)
+			end
 		end)
 
 		listOutfits()
@@ -2906,8 +3140,8 @@ do
 	local originals = setmetatable({}, { __mode = "k" })
 
 	-- Your name tag: Workspace.<username>.Head.NameGUI.name
-	local function getNameLabel()
-		local character = LocalPlayer.Character
+	local function getNameLabel(character)
+		character = character or LocalPlayer.Character
 		local head = character and character:FindFirstChild("Head")
 		local gui = head and head:FindFirstChild("NameGUI")
 		local label = gui and gui:FindFirstChild("name")
@@ -2917,15 +3151,15 @@ do
 		return gui and gui:FindFirstChildWhichIsA("TextLabel", true)
 	end
 
-	local function applyName()
-		local label = getNameLabel()
-		if not label or not (customName or customColor or customFont) then
+	-- Paints a name tag, remembering in store how it looked before
+	local function paintTag(label, store, name, color, font)
+		if not label or not (name or color or font) then
 			return
 		end
 
-		if not originals[label] then
+		if not store[label] then
 			local gradient = label:FindFirstChildOfClass("UIGradient")
-			originals[label] = {
+			store[label] = {
 				text = label.Text,
 				color = label.TextColor3,
 				rich = label.RichText,
@@ -2934,24 +3168,156 @@ do
 				gradientOn = gradient and gradient.Enabled,
 			}
 		end
-		local original = originals[label]
+		local original = store[label]
 
-		if customFont then
-			label.Font = customFont
+		if font then
+			label.Font = font
 		end
 		-- With only a font picked, the name and its colors stay as they are
-		if not customName and not customColor then
+		if not name and not color then
 			return
 		end
 
 		label.RichText = false
-		label.Text = customName or (original.text:gsub("<[^>]+>", ""))
-		label.TextColor3 = customColor or original.color
+		label.Text = name or (original.text:gsub("<[^>]+>", ""))
+		label.TextColor3 = color or original.color
 		-- A gradient would tint over the chosen color
 		if original.gradient then
-			original.gradient.Enabled = customColor == nil and original.gradientOn
+			original.gradient.Enabled = color == nil and original.gradientOn
 		end
 	end
+
+	local function restoreTags(store)
+		for label, original in pairs(store) do
+			label.RichText = original.rich
+			label.Text = original.text
+			label.TextColor3 = original.color
+			label.FontFace = original.font
+			if original.gradient then
+				original.gradient.Enabled = original.gradientOn
+			end
+		end
+		table.clear(store)
+	end
+
+	local function applyName()
+		paintTag(getNameLabel(), originals, customName, customColor, customFont)
+	end
+
+	-- ---- Sharing names with other Blizzard users ----
+
+	-- A short list of bad words, scrambled so nobody has to read them here
+	local BLOCKED = {}
+	for word in ("shpx fuvg ovgpu phag avttre avttn snttbg snttl ergneq juber fyhg chffl cravf intvan cbea uragnv encvfg uvgyre anmv xvxr genaal puvax qvyqb oybjwbo betnfz qvpxurnq nffubyr onfgneq xlf xvyylbhefrys wrexbss bayls"):gmatch("%a+") do
+		word = word:gsub("%a", function(letter)
+			return string.char((string.byte(letter) - 97 + 13) % 26 + 97)
+		end)
+		table.insert(BLOCKED, word)
+	end
+	local LOOKALIKES = { ["0"] = "o", ["1"] = "i", ["3"] = "e", ["4"] = "a", ["5"] = "s", ["7"] = "t", ["!"] = "i" }
+
+	-- Returns the name if it's fine to show to other people, or nil
+	Share.cleanName = function(text)
+		if type(text) ~= "string" or #text > 120 or not utf8.len(text) then
+			return nil
+		end
+		-- Plain letters, numbers, simple marks and emoji only
+		local kept, count = {}, 0
+		for _, code in utf8.codes(text) do
+			local symbol = utf8.char(code)
+			local emoji = code >= 0x1F300 and code <= 0x1FAFF or code >= 0x2600 and code <= 0x27BF or code == 0x2B50 or code == 0xFE0F or code == 0x200D
+			if count < 24 and (emoji or symbol:match("^[%w _%-!']$")) then
+				count += 1
+				table.insert(kept, symbol)
+			end
+		end
+		local name = table.concat(kept):match("^%s*(.-)%s*$")
+		if name == "" then
+			return nil
+		end
+
+		local letters = name:lower():gsub(".", LOOKALIKES):gsub("[^a-z]", "")
+		-- Also check with stretched letters squeezed: "hellllo" becomes "helo" and "hello"
+		local squeezed, doubled = "", ""
+		for letter in letters:gmatch(".") do
+			if squeezed:sub(-1) ~= letter then
+				squeezed ..= letter
+			end
+			if doubled:sub(-2) ~= letter .. letter then
+				doubled ..= letter
+			end
+		end
+		for _, word in ipairs(BLOCKED) do
+			-- Short ones only count as a whole word, so "skyscraper" is fine
+			if #word <= 3 then
+				for whole in name:lower():gmatch("%a+") do
+					if whole == word then
+						return nil
+					end
+				end
+			elseif doubled:find(word, 1, true) or not word:find("(%a)%1") and squeezed:find(word, 1, true) then
+				return nil
+			end
+		end
+		return name
+	end
+
+	-- What gets sent: { name, color, font }, or {} if you haven't changed anything
+	Share.currentName = function()
+		local name = customName and Share.cleanName(customName) or ""
+		if name == "" and not customColor and not customFont then
+			return {}
+		end
+		return { name, customColor and customColor:ToHex() or "", customFont and customFont.Name or "" }
+	end
+
+	local theirOriginals = setmetatable({}, { __mode = "k" })
+	local theirNames = {}
+
+	local function applyTheirNames()
+		for player, tag in pairs(theirNames) do
+			paintTag(getNameLabel(player.Character), theirOriginals, tag.name, tag.color, tag.font)
+		end
+	end
+
+	-- Shows another player's shared name, or puts their real one back
+	Share.setName = function(player, data)
+		local old = theirNames[player]
+		if old and old.data == data then
+			return
+		end
+		local label = player.Character and getNameLabel(player.Character)
+		if old and label and theirOriginals[label] then
+			restoreTags({ [label] = theirOriginals[label] })
+			theirOriginals[label] = nil
+		end
+		theirNames[player] = nil
+		if type(data) ~= "table" then
+			return
+		end
+
+		local tag = { data = data, name = Share.cleanName(data[1]) }
+		if type(data[2]) == "string" and data[2]:match("^%x%x%x%x%x%x$") then
+			tag.color = Color3.fromHex(data[2])
+		end
+		if type(data[3]) == "string" and data[3]:match("^%w+$") then
+			pcall(function()
+				tag.font = Enum.Font[data[3]]
+			end)
+		end
+		if tag.name or tag.color or tag.font then
+			theirNames[player] = tag
+			applyTheirNames()
+		end
+	end
+
+	-- Running the script again puts everyone's real name back first
+	ScreenGui.Destroying:Connect(function()
+		table.clear(theirNames)
+		customName, customColor, customFont = nil, nil, nil
+		restoreTags(theirOriginals)
+		restoreTags(originals)
+	end)
 
 	local NameBox = Instance.new("TextBox")
 	NameBox.Size = UDim2.new(1, -166, 0, 36)
@@ -3146,21 +3512,17 @@ do
 		end
 		updatePreview()
 		applyName()
+		if customName and Share.on and not Share.cleanName(customName) then
+			Preview.Text = "Only you can see that name"
+			task.delay(3, updatePreview)
+		end
 	end)
 
 	ResetName.MouseButton1Click:Connect(function()
 		customName, customColor = nil, nil
 		pickFont(nil)
 		NameBox.Text = ""
-		for label, original in pairs(originals) do
-			label.RichText = original.rich
-			label.Text = original.text
-			label.TextColor3 = original.color
-			label.FontFace = original.font
-			if original.gradient then
-				original.gradient.Enabled = original.gradientOn
-			end
-		end
+		restoreTags(originals)
 		updatePreview()
 	end)
 
@@ -3168,6 +3530,7 @@ do
 	task.spawn(function()
 		while Wheel:IsDescendantOf(game) do
 			applyName()
+			applyTheirNames()
 			task.wait(0.2)
 		end
 		moved:Disconnect()
@@ -3271,13 +3634,46 @@ do
 		return image ~= nil
 	end
 
+	-- Some executors only allow certain file types, so there's a second one to try.
+	-- Settings also stay in memory, so running the script again always remembers them.
+	local SAVE_FILES = { SAVE_FILE, "Blizzard_settings.txt" }
+	local memory = getgenv and getgenv() or shared
+
 	local function save()
-		if not writefile then
-			return false
+		local text = HttpService:JSONEncode(settings)
+		pcall(function()
+			memory.BlizzardSettings = text
+		end)
+		for _, file in ipairs(SAVE_FILES) do
+			-- Read it back, because some executors fail without saying so
+			local ok, stored = pcall(function()
+				writefile(file, text)
+				return readfile(file)
+			end)
+			if ok and stored == text then
+				return true
+			end
 		end
-		return (pcall(function()
-			writefile(SAVE_FILE, HttpService:JSONEncode(settings))
-		end))
+		return false
+	end
+
+	local function loadSaved()
+		local texts = { memory and memory.BlizzardSettings or false }
+		for _, file in ipairs(SAVE_FILES) do
+			local ok, text = pcall(function()
+				return readfile(file)
+			end)
+			table.insert(texts, ok and text or false)
+		end
+		for _, text in ipairs(texts) do
+			local ok, data = pcall(function()
+				return HttpService:JSONDecode(text)
+			end)
+			if text and ok and type(data) == "table" then
+				return data
+			end
+		end
+		return nil
 	end
 
 	-- Layout
@@ -3308,7 +3704,7 @@ do
 	Status.Parent = SettingsPage
 
 	local function saved(message)
-		Status.Text = message .. (save() and " (saved)" or " (can't save: no file support)")
+		Status.Text = message .. (save() and " (saved)" or " (until you leave: your executor can't save files)")
 	end
 
 	for index, theme in ipairs(THEMES) do
@@ -3333,8 +3729,30 @@ do
 		saved(INTRO and "Intro will play every time" or "Intro is off from now on")
 	end)
 
+	local ShareBtn = makeButton("", UDim2.new(5 / 6, -2, 0, 32), UDim2.new(1 / 6, -8, 0, 26))
+	local function showShareSetting()
+		ShareBtn.Text = Share.on and "Share: ON" or "Share: OFF"
+		ShareBtn.BackgroundColor3 = Share.on and rgb(28, 110, 70) or BASE[3]
+		Share.showCount()
+	end
+	showShareSetting()
+	Share.choose = function(on)
+		Share.on, Share.chosen = on, true
+		-- The number goes up when more gets shared, so people are asked again
+		settings.share, settings.shareAsked = on, 2
+		showShareSetting()
+		saved(on and "Sharing with Blizzard users here" or "Sharing is off")
+	end
+	ShareBtn.MouseButton1Click:Connect(function()
+		if Share.available then
+			Share.choose(not Share.on)
+		else
+			Status.Text = "Your executor can't share outfits here"
+		end
+	end)
+
 	local Input = Instance.new("TextBox")
-	Input.Size = UDim2.new(1, -16, 0, 26)
+	Input.Size = UDim2.new(5 / 6, -16, 0, 26)
 	Input.Position = UDim2.new(0, 8, 0, 32)
 	Input.BackgroundColor3 = BASE[3]
 	Input.PlaceholderText = "Search words, decal ID, or file name"
@@ -3452,8 +3870,13 @@ do
 
 	-- Load the saved theme
 	pcall(function()
-		if isfile and readfile and isfile(SAVE_FILE) then
-			local data = HttpService:JSONDecode(readfile(SAVE_FILE))
+		local data = loadSaved()
+		if data then
+			if data.share == false or data.share and data.shareAsked == 2 then
+				Share.on, Share.chosen = data.share == true, true
+				settings.share, settings.shareAsked = Share.on, 2
+				showShareSetting()
+			end
 			if data.intro ~= nil then
 				INTRO = data.intro == true
 				settings.intro = INTRO
@@ -3465,6 +3888,330 @@ do
 			end
 		end
 	end)
+end
+
+-- ========================
+-- SHARING: see the outfits and custom names of other Blizzard users in your server
+-- Everyone who turned it on posts what they changed to a message room only people
+-- in this server can work out, then reads what the others posted. Your Roblox
+-- username is never sent.
+-- ========================
+local function startSharing()
+	local HttpService = game:GetService("HttpService")
+	if game.JobId == "" or not Share.current then
+		return
+	end
+
+	-- SHA-256, so room and player codes can't be turned back into who or where
+	local function sha256(text)
+		local band, bxor, bnot = bit32.band, bit32.bxor, bit32.bnot
+		local rotate, shift = bit32.rrotate, bit32.rshift
+		local constants, state = {}, {}
+		local number = 2
+		while #constants < 64 do
+			local prime = true
+			for divisor = 2, math.floor(math.sqrt(number)) do
+				if number % divisor == 0 then
+					prime = false
+					break
+				end
+			end
+			if prime then
+				if #state < 8 then
+					table.insert(state, math.floor(number ^ (1 / 2) % 1 * 2 ^ 32))
+				end
+				table.insert(constants, math.floor(number ^ (1 / 3) % 1 * 2 ^ 32))
+			end
+			number += 1
+		end
+
+		local length = #text * 8
+		text ..= "\128" .. string.rep("\0", (55 - #text) % 64) .. "\0\0\0\0"
+		for index = 3, 0, -1 do
+			text ..= string.char(shift(length, index * 8) % 256)
+		end
+
+		for block = 1, #text, 64 do
+			local words = {}
+			for index = 1, 16 do
+				local a, b, c, d = string.byte(text, block + index * 4 - 4, block + index * 4 - 1)
+				words[index] = a * 2 ^ 24 + b * 2 ^ 16 + c * 2 ^ 8 + d
+			end
+			for index = 17, 64 do
+				local x, y = words[index - 15], words[index - 2]
+				local s0 = bxor(rotate(x, 7), rotate(x, 18), shift(x, 3))
+				local s1 = bxor(rotate(y, 17), rotate(y, 19), shift(y, 10))
+				words[index] = (words[index - 16] + s0 + words[index - 7] + s1) % 2 ^ 32
+			end
+			local a, b, c, d, e, f, g, h = table.unpack(state)
+			for index = 1, 64 do
+				local s1 = bxor(rotate(e, 6), rotate(e, 11), rotate(e, 25))
+				local pick = bxor(band(e, f), band(bnot(e), g))
+				local first = (h + s1 + pick + constants[index] + words[index]) % 2 ^ 32
+				local s0 = bxor(rotate(a, 2), rotate(a, 13), rotate(a, 22))
+				local most = bxor(band(a, b), band(a, c), band(b, c))
+				h, g, f, e, d, c, b, a = g, f, e, (d + first) % 2 ^ 32, c, b, a, (first + s0 + most) % 2 ^ 32
+			end
+			for index, value in ipairs({ a, b, c, d, e, f, g, h }) do
+				state[index] = (state[index] + value) % 2 ^ 32
+			end
+		end
+		return string.format(string.rep("%08x", 8), table.unpack(state))
+	end
+
+	local room = SHARE_SERVER .. "/blizzard-" .. sha256("room|" .. game.JobId):sub(1, 40)
+	local codes = {}
+	local function codeFor(player)
+		codes[player.UserId] = codes[player.UserId] or sha256(game.JobId .. "|" .. player.UserId):sub(1, 16)
+		return codes[player.UserId]
+	end
+
+	local web = request or http_request or (syn and syn.request) or (http and http.request)
+
+	local function post(text)
+		if web then
+			local answer = web({ Url = room, Method = "POST", Body = text, Headers = { ["Content-Type"] = "text/plain", Firebase = "no" } })
+			assert(answer.StatusCode == 200, "post failed")
+		else
+			game:HttpGet(room .. "/publish?firebase=no&message=" .. HttpService:UrlEncode(text))
+		end
+	end
+
+	local function read(since)
+		local url = room .. "/json?poll=1&since=" .. since
+		if web then
+			local answer = web({ Url = url, Method = "GET" })
+			assert(answer.StatusCode == 200, "read failed")
+			return answer.Body
+		end
+		return game:HttpGet(url)
+	end
+
+	Share.available = true
+
+	-- ---- Asking first ----
+
+	if Share.chosen == nil then
+		local Card = Instance.new("Frame")
+		Card.Size = UDim2.new(1, -40, 0, 178)
+		Card.Position = UDim2.new(0, 20, 0, 46)
+		Card.BackgroundColor3 = Color3.fromRGB(34, 38, 48)
+		Card.BorderSizePixel = 0
+		Card.Active = true
+		Card.ZIndex = 5
+		Card.Parent = ContentFrame
+		addCorner(Card, 8)
+		local outline = Instance.new("UIStroke")
+		outline.Color = Color3.fromRGB(88, 101, 242)
+		outline.Thickness = 2
+		outline.Parent = Card
+
+		local function addText(text, y, height, size, font)
+			local label = Instance.new("TextLabel")
+			label.Position = UDim2.new(0, 14, 0, y)
+			label.Size = UDim2.new(1, -28, 0, height)
+			label.BackgroundTransparency = 1
+			label.Text = text
+			label.TextWrapped = true
+			label.TextColor3 = Color3.fromRGB(240, 244, 255)
+			label.TextSize = size
+			label.Font = font
+			label.Parent = Card
+		end
+		addText("See each other's outfits and names?", 10, 20, 15, Enum.Font.GothamBold)
+		addText("You and other Blizzard users in your server can see each other's skins, custom outfits and custom names. "
+			.. "They're sent through ntfy.sh, a free message site. Your Roblox username isn't sent, but the site can see your IP, like any website. "
+			.. "You can change this in Settings.", 34, 92, 12, Enum.Font.Gotham)
+
+		local function addChoice(text, x, on)
+			local button = Instance.new("TextButton")
+			button.Position = UDim2.new(x, x == 0 and 14 or 4, 1, -42)
+			button.Size = UDim2.new(0.5, -18, 0, 30)
+			button.BackgroundColor3 = on and Color3.fromRGB(28, 110, 70) or Color3.fromRGB(58, 63, 78)
+			button.BorderSizePixel = 0
+			button.Text = text
+			button.TextColor3 = Color3.fromRGB(240, 244, 255)
+			button.TextSize = 13
+			button.Font = Enum.Font.GothamBold
+			button.Parent = Card
+			addCorner(button, 6)
+			button.MouseButton1Click:Connect(function()
+				Card:Destroy()
+				Share.choose(on)
+			end)
+		end
+		addChoice("Turn On", 0, true)
+		addChoice("No Thanks", 0.5, false)
+	end
+
+	-- ---- Sending and reading ----
+
+	-- An outfit is six things (see Share.current) and the custom name is the seventh
+	local NO_OUTFIT = HttpService:JSONEncode({ {}, {}, {}, "", 0, {} })
+	local NOTHING = HttpService:JSONEncode({ {}, {}, {}, "", 0, {}, {} })
+	local latest, latestCount = {}, 0
+	local worn, busy = {}, {}
+	local lastSent, waiting, since = nil, nil, "all"
+	local lastRead, nextRead, nextPost, trouble = -1000, 0, 0, 0
+
+	-- After an error, wait longer each time instead of hammering the site
+	local function failed()
+		trouble = math.min(trouble + 1, 5)
+		local pause = 15 * 2 ^ trouble
+		nextRead, nextPost = tick() + pause, tick() + pause
+	end
+
+	local function sendMine()
+		local current = Share.current()
+		current[7] = Share.currentName and Share.currentName() or {}
+		local mine = HttpService:JSONEncode(current)
+		-- Wait until you stop changing things before sending
+		if mine == lastSent or mine ~= waiting then
+			waiting = mine
+			return
+		end
+		if tick() < nextPost then
+			return
+		end
+		local message = '["' .. codeFor(LocalPlayer) .. '",' .. mine .. "]"
+		if #message > 4000 then
+			lastSent = mine
+			return
+		end
+		if pcall(post, message) then
+			lastSent, trouble, nextPost = mine, 0, tick() + 5
+		else
+			failed()
+		end
+	end
+
+	local function readOthers()
+		local ok, body = pcall(read, since)
+		if not ok or type(body) ~= "string" then
+			failed()
+			return
+		end
+		trouble = 0
+		for line in body:gmatch("[^\r\n]+") do
+			pcall(function()
+				local event = HttpService:JSONDecode(line)
+				if event.event ~= "message" then
+					return
+				end
+				since = event.id
+				local data = HttpService:JSONDecode(event.message)
+				local code, outfit = data[1], data[2]
+				if type(code) == "string" and #code == 16 and type(outfit) == "table" then
+					if not latest[code] then
+						latestCount += 1
+					end
+					if latest[code] or latestCount <= 200 then
+						-- Names are kept apart, so a new name doesn't reload the outfit
+						local name = table.remove(outfit, 7)
+						latest[code] = { text = HttpService:JSONEncode(outfit), outfit = outfit, name = name }
+					end
+				end
+			end)
+		end
+	end
+
+	local known = {}
+	local function undo(player)
+		worn[player] = nil
+		Share.undress(player)
+		if Share.setName then
+			Share.setName(player, nil)
+		end
+	end
+
+	-- Dresses everyone whose outfit or character changed since last time
+	local function dressOthers()
+		local count, here = 0, {}
+		for _, player in ipairs(Players:GetPlayers()) do
+			local found = player ~= LocalPlayer and latest[codeFor(player)]
+			if found then
+				count += 1
+				here[player] = true
+				if Share.setName then
+					pcall(Share.setName, player, found.name)
+				end
+				local last = worn[player]
+				local changed = not last or last.text ~= found.text or last.character ~= player.Character
+				if changed and not busy[player] then
+					busy[player] = true
+					task.spawn(function()
+						local character = player.Character
+						local ok, done = pcall(function()
+							if found.text == NO_OUTFIT then
+								Share.undress(player)
+								return true
+							end
+							return Share.dress(player, found.outfit)
+						end)
+						if not ok or done then
+							worn[player] = { text = found.text, character = character }
+						end
+						busy[player] = nil
+						if not Share.on or not ScreenGui.Parent then
+							worn[player] = nil
+							Share.undress(player)
+						end
+					end)
+				end
+			end
+		end
+		for player in pairs(known) do
+			if not here[player] then
+				undo(player)
+			end
+		end
+		known = here
+		if count ~= Share.count then
+			Share.count = count
+			Share.showCount()
+		end
+	end
+
+	task.spawn(function()
+		local wasOn = false
+		while ScreenGui.Parent do
+			if Share.on then
+				wasOn = true
+				sendMine()
+				-- Check often only when someone else here is sharing
+				local gap = Share.count > 0 and 10 or 25
+				if tick() >= nextRead and tick() >= lastRead + gap and #Players:GetPlayers() > 1 then
+					lastRead = tick()
+					readOthers()
+				end
+				if Share.on then
+					dressOthers()
+				end
+			elseif wasOn then
+				-- Turned off: take your outfit down and undress everyone
+				wasOn = false
+				for player in pairs(known) do
+					undo(player)
+				end
+				known = {}
+				if lastSent and lastSent ~= NOTHING then
+					pcall(post, '["' .. codeFor(LocalPlayer) .. '",' .. NOTHING .. "]")
+				end
+				lastSent, waiting, latest, latestCount, since, lastRead = nil, nil, {}, 0, "all", -1000
+				Share.count = 0
+				Share.showCount()
+			end
+			task.wait(2)
+		end
+	end)
+end
+
+do
+	-- If sharing can't start, the rest of the menu still works
+	local ok, problem = pcall(startSharing)
+	if not ok then
+		addLog("Outfit sharing failed to start: " .. tostring(problem), Color3.fromRGB(255, 120, 120))
+	end
 end
 
 -- ========================
