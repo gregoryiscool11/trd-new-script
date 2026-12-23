@@ -47,7 +47,7 @@ ScreenGui.Parent = guiParent
 
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainFrame"
-MainFrame.Size = UDim2.new(0, 380, 0, 300)
+MainFrame.Size = UDim2.new(0, 380, 0, 318)
 MainFrame.Position = UDim2.new(0.5, -190, 0.22, 0)
 MainFrame.BackgroundColor3 = Color3.fromRGB(24, 26, 32)
 MainFrame.BorderSizePixel = 0
@@ -79,7 +79,7 @@ local TitleLabel = Instance.new("TextLabel")
 TitleLabel.Size = UDim2.new(1, -120, 1, 0)
 TitleLabel.Position = UDim2.new(0, 12, 0, 0)
 TitleLabel.BackgroundTransparency = 1
-TitleLabel.Text = "TRD Hub — Votes, Statue & Bag ESP"
+TitleLabel.Text = "Blizzard"
 TitleLabel.TextColor3 = Color3.fromRGB(240, 244, 255)
 TitleLabel.TextSize = 14
 TitleLabel.Font = Enum.Font.GothamBold
@@ -122,6 +122,17 @@ ContentFrame.Position = UDim2.new(0, 0, 0, 38)
 ContentFrame.BackgroundTransparency = 1
 ContentFrame.Parent = MainFrame
 
+-- Footer
+local FooterLabel = Instance.new("TextLabel")
+FooterLabel.Size = UDim2.new(1, -16, 0, 16)
+FooterLabel.Position = UDim2.new(0, 8, 1, -18)
+FooterLabel.BackgroundTransparency = 1
+FooterLabel.Text = "TikTok: gregstrd"
+FooterLabel.TextColor3 = Color3.fromRGB(140, 148, 170)
+FooterLabel.TextSize = 11
+FooterLabel.Font = Enum.Font.Gotham
+FooterLabel.Parent = ContentFrame
+
 -- Tabs
 local function addCorner(object, radius)
 	local corner = Instance.new("UICorner")
@@ -144,7 +155,7 @@ end
 
 local function makePage()
 	local page = Instance.new("Frame")
-	page.Size = UDim2.new(1, 0, 1, -44)
+	page.Size = UDim2.new(1, 0, 1, -62)
 	page.Position = UDim2.new(0, 0, 0, 44)
 	page.BackgroundTransparency = 1
 	page.Parent = ContentFrame
