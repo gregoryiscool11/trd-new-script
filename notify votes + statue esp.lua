@@ -131,7 +131,7 @@ end
 
 local function makeTabButton(text, position)
 	local button = Instance.new("TextButton")
-	button.Size = UDim2.new(0.5, -12, 0, 28)
+	button.Size = UDim2.new(1 / 3, -11, 0, 28)
 	button.Position = position
 	button.BorderSizePixel = 0
 	button.Text = text
@@ -152,19 +152,22 @@ local function makePage()
 end
 
 local MainTabBtn = makeTabButton("Main", UDim2.new(0, 8, 0, 8))
-local LogsTabBtn = makeTabButton("Logs", UDim2.new(0.5, 4, 0, 8))
+local TeamersTabBtn = makeTabButton("Teamers", UDim2.new(1 / 3, 5, 0, 8))
+local LogsTabBtn = makeTabButton("Logs", UDim2.new(2 / 3, 3, 0, 8))
 local MainPage = makePage()
 local LogsPage = makePage()
+local TeamersPage = makePage()
 
 local unreadVotes = 0
 
 local function showTab(name)
 	local onLogs = name == "Logs"
-	MainPage.Visible = not onLogs
+	MainPage.Visible = name == "Main"
+	TeamersPage.Visible = name == "Teamers"
 	LogsPage.Visible = onLogs
 	ClearBtn.Visible = onLogs
 
-	for button, active in pairs({ [MainTabBtn] = not onLogs, [LogsTabBtn] = onLogs }) do
+	for button, active in pairs({ [MainTabBtn] = name == "Main", [TeamersTabBtn] = name == "Teamers", [LogsTabBtn] = onLogs }) do
 		button.BackgroundColor3 = active and Color3.fromRGB(88, 101, 242) or Color3.fromRGB(34, 38, 48)
 		button.TextColor3 = active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(150, 158, 178)
 	end
@@ -175,6 +178,9 @@ local function showTab(name)
 	end
 end
 
+TeamersTabBtn.MouseButton1Click:Connect(function()
+	showTab("Teamers")
+end)
 MainTabBtn.MouseButton1Click:Connect(function()
 	showTab("Main")
 end)
@@ -1043,6 +1049,213 @@ end
 
 BringStatueBtn.MouseButton1Click:Connect(function()
 	bringToMe(findStatueTarget(), "statue")
+end)
+
+-- ========================
+-- TEAMER DETECTOR
+-- ========================
+local DetectBtn = Instance.new("TextButton")
+DetectBtn.Size = UDim2.new(1, -16, 0, 36)
+DetectBtn.Position = UDim2.new(0, 8, 0, 0)
+DetectBtn.BackgroundColor3 = Color3.fromRGB(42, 47, 60)
+DetectBtn.Text = "Detect Teamers"
+DetectBtn.TextColor3 = Color3.fromRGB(240, 244, 255)
+DetectBtn.TextSize = 13
+DetectBtn.Font = Enum.Font.GothamBold
+DetectBtn.Parent = TeamersPage
+addCorner(DetectBtn, 6)
+
+local TeamScroll = Instance.new("ScrollingFrame")
+TeamScroll.Size = UDim2.new(1, -16, 1, -52)
+TeamScroll.Position = UDim2.new(0, 8, 0, 44)
+TeamScroll.BackgroundTransparency = 1
+TeamScroll.BorderSizePixel = 0
+TeamScroll.ScrollBarThickness = 4
+TeamScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+TeamScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+TeamScroll.Parent = TeamersPage
+
+local TeamLayout = Instance.new("UIListLayout")
+TeamLayout.SortOrder = Enum.SortOrder.LayoutOrder
+TeamLayout.Padding = UDim.new(0, 4)
+TeamLayout.Parent = TeamScroll
+
+local teamLines = 0
+
+local function addTeamLine(text)
+	teamLines += 1
+	local line = Instance.new("TextLabel")
+	line.Size = UDim2.new(1, -6, 0, 0)
+	line.AutomaticSize = Enum.AutomaticSize.Y
+	line.BackgroundColor3 = Color3.fromRGB(32, 36, 46)
+	line.BorderSizePixel = 0
+	line.Text = text
+	line.TextWrapped = true
+	line.TextColor3 = Color3.fromRGB(240, 244, 255)
+	line.TextSize = 13
+	line.Font = Enum.Font.Gotham
+	line.TextXAlignment = Enum.TextXAlignment.Left
+	line.LayoutOrder = teamLines
+	line.Parent = TeamScroll
+	addCorner(line, 8)
+
+	local padding = Instance.new("UIPadding")
+	padding.PaddingTop = UDim.new(0, 8)
+	padding.PaddingBottom = UDim.new(0, 8)
+	padding.PaddingLeft = UDim.new(0, 10)
+	padding.PaddingRight = UDim.new(0, 10)
+	padding.Parent = line
+end
+
+-- In-game character name only, never the username
+local function getCharacterName(player)
+	local node = Workspace
+	for _, name in ipairs({ "Chart", "ChartGui", "Store", "Players", player.Name }) do
+		node = node:FindFirstChild(name)
+		if not node then
+			return nil
+		end
+	end
+	local charName = getVoterCharacterName(node)
+	if charName == player.Name then
+		return nil
+	end
+	return charName
+end
+
+local function areFriends(a, b)
+	local ok, result = pcall(function()
+		return a:IsFriendsWithAsync(b.UserId)
+	end)
+	if not ok then
+		ok, result = pcall(function()
+			return a:IsFriendsWith(b.UserId)
+		end)
+	end
+	return ok, ok and result == true
+end
+
+-- Downloads a player's friends list as a set of user IDs
+local function getFriendIds(player)
+	local ids, count = {}, 0
+	local ok = pcall(function()
+		local pages = Players:GetFriendsAsync(player.UserId)
+		while true do
+			for _, friend in ipairs(pages:GetCurrentPage()) do
+				ids[friend.Id] = true
+				count += 1
+			end
+			if pages.IsFinished then
+				break
+			end
+			pages:AdvanceToNextPageAsync()
+		end
+	end)
+	return ids, ok, count
+end
+
+local function joinNames(names)
+	if #names <= 2 then
+		return table.concat(names, " and ")
+	end
+	return table.concat(names, ", ", 1, #names - 1) .. ", and " .. names[#names]
+end
+
+local detecting = false
+
+DetectBtn.MouseButton1Click:Connect(function()
+	if detecting then
+		return
+	end
+	detecting = true
+	DetectBtn.Text = "Checking..."
+	for _, child in ipairs(TeamScroll:GetChildren()) do
+		if child:IsA("TextLabel") then
+			child:Destroy()
+		end
+	end
+
+	local list, names, skipped = {}, {}, 0
+	for _, player in ipairs(Players:GetPlayers()) do
+		local charName = getCharacterName(player)
+		if charName then
+			table.insert(list, player)
+			names[player] = charName
+		else
+			skipped += 1
+		end
+	end
+
+	local links, friendIds, listsLoaded = {}, {}, 0
+	for _, player in ipairs(list) do
+		links[player] = {}
+		local ids, ok, count = getFriendIds(player)
+		friendIds[player] = ids
+		if ok and count > 0 then
+			listsLoaded += 1
+		end
+	end
+
+	-- Check every pair once: friends lists first, then Roblox's direct check
+	local failed = 0
+	for i = 1, #list do
+		for j = i + 1, #list do
+			local a, b = list[i], list[j]
+			local friends = friendIds[a][b.UserId] or friendIds[b][a.UserId]
+			if not friends then
+				local okA, resultA = areFriends(a, b)
+				local okB, resultB = areFriends(b, a)
+				friends = resultA or resultB
+				if not okA and not okB then
+					failed += 1
+				end
+			end
+			if friends then
+				table.insert(links[a], b)
+				table.insert(links[b], a)
+			end
+		end
+	end
+
+	-- Group everyone who is connected through friends
+	local visited, teams = {}, 0
+	for _, start in ipairs(list) do
+		if not visited[start] and #links[start] > 0 then
+			visited[start] = true
+			local group = { start }
+			local index = 1
+			while index <= #group do
+				for _, friend in ipairs(links[group[index]]) do
+					if not visited[friend] then
+						visited[friend] = true
+						table.insert(group, friend)
+					end
+				end
+				index += 1
+			end
+
+			local others = {}
+			for k = 2, #group do
+				table.insert(others, names[group[k]])
+			end
+			teams += 1
+			addTeamLine(names[start] .. " is teaming with " .. joinNames(others))
+		end
+	end
+
+	if teams == 0 then
+		addTeamLine("No friends found among the players checked.")
+	end
+	addTeamLine(string.format("Checked %d players, loaded %d friends lists.", #list, listsLoaded))
+	if failed > 0 then
+		addTeamLine(failed .. " friend checks failed. Wait a bit and try again.")
+	end
+	if skipped > 0 then
+		addTeamLine(skipped .. " player(s) skipped: no character name.")
+	end
+
+	DetectBtn.Text = "Detect Teamers"
+	detecting = false
 end)
 
 -- Initialize both ESP buttons
