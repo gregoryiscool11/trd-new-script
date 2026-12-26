@@ -4,14 +4,10 @@
 -- Bag ESP: workspace.MainMap > [any descendant] matching "BagScript" or "bag"
 -- Avatar tab: build any look from catalog items (client side only)
 
--- Set this to false to take the Christmas decorations down after the holidays
-local CHRISTMAS = true
-
 -- The intro. Players can turn it on or off in Settings; INTRO is what they get before
--- they pick. INTRO_MUSIC is any public Roblox audio ID (this one is
--- "Carol Of The Bells (Epic) - Instrumental" by APM Music).
+-- they pick. INTRO_MUSIC is any public Roblox audio ID; leave it empty for no music.
 local INTRO = true
-local INTRO_MUSIC = "9044550908"
+local INTRO_MUSIC = ""
 
 -- Where shared outfits are sent. You can switch to your own ntfy server if this gets popular.
 local SHARE_SERVER = "https://ntfy.sh"
@@ -60,7 +56,7 @@ ScreenGui.Parent = guiParent
 
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainFrame"
-MainFrame.Size = UDim2.new(0, 440, 0, 318)
+MainFrame.Size = UDim2.new(0, 440, 0, 350)
 MainFrame.Position = UDim2.new(0.5, -220, 0.22, 0)
 MainFrame.BackgroundColor3 = Color3.fromRGB(24, 26, 32)
 MainFrame.BorderSizePixel = 0
@@ -168,22 +164,27 @@ end
 
 local function makePage()
 	local page = Instance.new("Frame")
-	page.Size = UDim2.new(1, 0, 1, -62)
-	page.Position = UDim2.new(0, 0, 0, 44)
+	page.Size = UDim2.new(1, 0, 1, -94)
+	page.Position = UDim2.new(0, 0, 0, 76)
 	page.BackgroundTransparency = 1
 	page.Parent = ContentFrame
 	return page
 end
 
-local MainTabBtn = makeTabButton("Main", UDim2.new(0, 6, 0, 8))
-local TeamersTabBtn = makeTabButton("Teamers", UDim2.new(1 / 7, 5, 0, 8))
-local SkinsTabBtn = makeTabButton("Skins", UDim2.new(2 / 7, 4, 0, 8))
-local AvatarTabBtn = makeTabButton("Avatar", UDim2.new(3 / 7, 3, 0, 8))
-local NameTabBtn = makeTabButton("Name", UDim2.new(4 / 7, 2, 0, 8))
-local LogsTabBtn = makeTabButton("Logs", UDim2.new(5 / 7, 1, 0, 8))
-local SettingsTabBtn = makeTabButton("Settings", UDim2.new(6 / 7, 0, 0, 8))
-for _, tab in ipairs({ MainTabBtn, TeamersTabBtn, SkinsTabBtn, AvatarTabBtn, NameTabBtn, LogsTabBtn, SettingsTabBtn }) do
-	tab.TextSize = 11
+local MainTabBtn = makeTabButton("Main", UDim2.new(0, 8, 0, 8))
+local WinsTabBtn = makeTabButton("Wins", UDim2.new(0.2, 6, 0, 8))
+local AutoplayTabBtn = makeTabButton("Autoplay", UDim2.new(0.4, 4, 0, 8))
+local TeamersTabBtn = makeTabButton("Teamers", UDim2.new(0.6, 2, 0, 8))
+local SkinsTabBtn = makeTabButton("Skins", UDim2.new(0.8, 0, 0, 8))
+local AvatarTabBtn = makeTabButton("Avatar", UDim2.new(0, 8, 0, 40))
+local NameTabBtn = makeTabButton("Name", UDim2.new(0.25, 6, 0, 40))
+local LogsTabBtn = makeTabButton("Logs", UDim2.new(0.5, 4, 0, 40))
+local SettingsTabBtn = makeTabButton("Settings", UDim2.new(0.75, 2, 0, 40))
+for _, tab in ipairs({ MainTabBtn, WinsTabBtn, AutoplayTabBtn, TeamersTabBtn, SkinsTabBtn }) do
+	tab.Size = UDim2.new(0.2, -8, 0, 28)
+end
+for _, tab in ipairs({ AvatarTabBtn, NameTabBtn, LogsTabBtn, SettingsTabBtn }) do
+	tab.Size = UDim2.new(0.25, -10, 0, 28)
 end
 local MainPage = makePage()
 local LogsPage = makePage()
@@ -192,6 +193,8 @@ local SkinsPage = makePage()
 local AvatarPage = makePage()
 local NamePage = makePage()
 local SettingsPage = makePage()
+local WinsPage = makePage()
+local AutoplayPage = makePage()
 
 local unreadVotes = 0
 
@@ -203,10 +206,12 @@ local function showTab(name)
 	AvatarPage.Visible = name == "Avatar"
 	NamePage.Visible = name == "Name"
 	SettingsPage.Visible = name == "Settings"
+	WinsPage.Visible = name == "Wins"
+	AutoplayPage.Visible = name == "Autoplay"
 	LogsPage.Visible = onLogs
 	ClearBtn.Visible = onLogs
 
-	for button, active in pairs({ [MainTabBtn] = name == "Main", [TeamersTabBtn] = name == "Teamers", [SkinsTabBtn] = name == "Skins", [AvatarTabBtn] = name == "Avatar", [NameTabBtn] = name == "Name", [SettingsTabBtn] = name == "Settings", [LogsTabBtn] = onLogs }) do
+	for button, active in pairs({ [MainTabBtn] = name == "Main", [TeamersTabBtn] = name == "Teamers", [SkinsTabBtn] = name == "Skins", [AvatarTabBtn] = name == "Avatar", [NameTabBtn] = name == "Name", [SettingsTabBtn] = name == "Settings", [WinsTabBtn] = name == "Wins", [AutoplayTabBtn] = name == "Autoplay", [LogsTabBtn] = onLogs }) do
 		button.BackgroundColor3 = active and Color3.fromRGB(88, 101, 242) or Color3.fromRGB(34, 38, 48)
 		button.TextColor3 = active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(150, 158, 178)
 	end
@@ -231,6 +236,12 @@ NameTabBtn.MouseButton1Click:Connect(function()
 end)
 SettingsTabBtn.MouseButton1Click:Connect(function()
 	showTab("Settings")
+end)
+WinsTabBtn.MouseButton1Click:Connect(function()
+	showTab("Wins")
+end)
+AutoplayTabBtn.MouseButton1Click:Connect(function()
+	showTab("Autoplay")
 end)
 MainTabBtn.MouseButton1Click:Connect(function()
 	showTab("Main")
@@ -291,13 +302,13 @@ BagStroke.Parent = BagBtn
 local WinBtn = Instance.new("TextButton")
 WinBtn.Name = "AutoWinBtn"
 WinBtn.Size = UDim2.new(1, -16, 0, 36)
-WinBtn.Position = UDim2.new(0, 8, 0, 88)
+WinBtn.Position = UDim2.new(0, 8, 0, 0)
 WinBtn.BackgroundColor3 = Color3.fromRGB(42, 47, 60)
 WinBtn.Text = "Auto Win"
 WinBtn.TextColor3 = Color3.fromRGB(240, 244, 255)
 WinBtn.TextSize = 13
 WinBtn.Font = Enum.Font.GothamBold
-WinBtn.Parent = MainPage
+WinBtn.Parent = WinsPage
 
 local WinCorner = Instance.new("UICorner")
 WinCorner.CornerRadius = UDim.new(0, 6)
@@ -334,13 +345,35 @@ local BringBagBtn = makeBringButton("Bring Bag", UDim2.new(0.5, 4, 0, 44))
 -- Shows the latest action on the Main tab
 local StatusLabel = Instance.new("TextLabel")
 StatusLabel.Size = UDim2.new(1, -16, 0, 40)
-StatusLabel.Position = UDim2.new(0, 8, 0, 134)
+StatusLabel.Position = UDim2.new(0, 8, 0, 90)
 StatusLabel.BackgroundTransparency = 1
 StatusLabel.Text = ""
 StatusLabel.TextWrapped = true
 StatusLabel.TextSize = 12
 StatusLabel.Font = Enum.Font.Gotham
 StatusLabel.Parent = MainPage
+
+-- The same status line on the Wins tab
+local WinsStatus = StatusLabel:Clone()
+WinsStatus.Parent = WinsPage
+StatusLabel:GetPropertyChangedSignal("Text"):Connect(function()
+	WinsStatus.Text = StatusLabel.Text
+	WinsStatus.TextColor3 = StatusLabel.TextColor3
+end)
+
+StatusLabel:GetPropertyChangedSignal("TextColor3"):Connect(function()
+	WinsStatus.TextColor3 = StatusLabel.TextColor3
+end)
+
+local SoonLabel = Instance.new("TextLabel")
+SoonLabel.Size = UDim2.new(1, -16, 1, 0)
+SoonLabel.Position = UDim2.new(0, 8, 0, 0)
+SoonLabel.BackgroundTransparency = 1
+SoonLabel.Text = "Coming Soon"
+SoonLabel.TextColor3 = Color3.fromRGB(240, 244, 255)
+SoonLabel.TextSize = 22
+SoonLabel.Font = Enum.Font.GothamBold
+SoonLabel.Parent = AutoplayPage
 
 -- Vote Log ScrollingFrame
 local LogScroll = Instance.new("ScrollingFrame")
@@ -1062,6 +1095,47 @@ WinBtn.MouseButton1Click:Connect(function()
 
 	addLog(string.format("Auto Win: teleported to %s (%d/%d)", pad.Name, winIndex, #pads), Color3.fromRGB(255, 225, 120))
 end)
+
+-- ========================
+-- REMOVE BARRIERS (BLOCK PUSH)
+-- ========================
+-- Workspace.Assets.Challenge.Challenge.StatAffect.Visuals.<your username>.Barrier1-3
+do
+	local BarrierBtn = Instance.new("TextButton")
+	BarrierBtn.Size = UDim2.new(1, -16, 0, 36)
+	BarrierBtn.Position = UDim2.new(0, 8, 0, 44)
+	BarrierBtn.BackgroundColor3 = Color3.fromRGB(42, 47, 60)
+	BarrierBtn.Text = "Remove Barriers (Blockpush)"
+	BarrierBtn.TextColor3 = Color3.fromRGB(240, 244, 255)
+	BarrierBtn.TextSize = 13
+	BarrierBtn.Font = Enum.Font.GothamBold
+	BarrierBtn.Parent = WinsPage
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 6)
+	corner.Parent = BarrierBtn
+
+	BarrierBtn.MouseButton1Click:Connect(function()
+		local removed = 0
+		for _, desc in ipairs(Workspace:GetDescendants()) do
+			if desc.Name == "Visuals" then
+				local mine = desc:FindFirstChild(LocalPlayer.Name)
+				for _, child in ipairs(mine and mine:GetChildren() or {}) do
+					if child.Name == "Barrier1" or child.Name == "Barrier2" or child.Name == "Barrier3" then
+						child:Destroy()
+						removed += 1
+					end
+				end
+			end
+		end
+
+		if removed > 0 then
+			addLog("Removed " .. removed .. " barriers", Color3.fromRGB(255, 225, 120))
+		else
+			addLog("No barriers found. Click once block push has started.", Color3.fromRGB(255, 120, 120))
+		end
+	end)
+end
 
 -- ========================
 -- BRING STATUE / BAG
@@ -4214,299 +4288,6 @@ do
 	end
 end
 
--- ========================
--- CHRISTMAS DECORATIONS
--- Only decorates: themes and background pictures stay up to the player
--- ========================
-local function addChristmas()
-	local TweenService = game:GetService("TweenService")
-
-	local SNOW, RED, GREEN, GOLD = Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 105, 105), Color3.fromRGB(125, 230, 135), Color3.fromRGB(255, 214, 92)
-	-- Wrapping paper for text: candy stripes, or gold on bright buttons
-	local CANDY = { SNOW, RED, SNOW, GREEN }
-	local GOLDEN = { SNOW, GOLD }
-	local RIBBON_RED, RIBBON_GREEN, RIBBON_GOLD = Color3.fromRGB(214, 48, 58), Color3.fromRGB(38, 150, 76), Color3.fromRGB(240, 186, 60)
-
-	-- Hard-edged stripes between two points (0 to 1). Phase slides them along.
-	local function stripes(colors, count, from, to, phase)
-		local points = {}
-		local width, shift = (to - from) / count, phase % 1
-		for index = 0, count do
-			local left = math.max(from + (index - shift) * width, from)
-			local right = math.min(from + (index + 1 - shift) * width, to)
-			if right - left > 0.002 then
-				local color = colors[(index + math.floor(phase)) % #colors + 1]
-				table.insert(points, ColorSequenceKeypoint.new(#points == 0 and 0 or left + 0.001, color))
-				table.insert(points, ColorSequenceKeypoint.new(right, color))
-			end
-		end
-		points[#points] = ColorSequenceKeypoint.new(1, points[#points].Value)
-		return ColorSequence.new(points)
-	end
-
-	local function addGradient(parent)
-		local gradient = Instance.new("UIGradient")
-		gradient.Rotation = 25
-		gradient.Parent = parent
-		return gradient
-	end
-
-	local function makeShape(parent, x, y, width, height, color, radius)
-		local shape = Instance.new("Frame")
-		shape.Position = UDim2.new(0, x, 0, y)
-		shape.Size = UDim2.new(0, width, 0, height)
-		shape.BackgroundColor3 = color
-		shape.BorderSizePixel = 0
-		shape.Parent = parent
-		if radius then
-			addCorner(shape, radius)
-		end
-		return shape
-	end
-
-	local function makeBow(parent, position, color)
-		local bow = Instance.new("Frame")
-		bow.Position = position
-		bow.Size = UDim2.new(0, 22, 0, 12)
-		bow.BackgroundTransparency = 1
-		bow.ZIndex = 3
-		bow.Parent = parent
-		makeShape(bow, 0, 1, 11, 8, color, 4).Rotation = 22
-		makeShape(bow, 11, 1, 11, 8, color, 4).Rotation = -22
-		makeShape(bow, 8, 3, 6, 6, color:Lerp(SNOW, 0.45), 3)
-		return bow
-	end
-
-	local function makeText(parent, text, position, size, textSize)
-		local label = Instance.new("TextLabel")
-		label.Position = position
-		label.Size = size
-		label.BackgroundTransparency = 1
-		label.Text = text
-		label.TextSize = textSize
-		label.TextColor3 = SNOW
-		label.Font = Enum.Font.GothamBold
-		label.Parent = parent
-		return label
-	end
-
-	-- ---- Gift-wrapped text ----
-
-	-- Everything in here has its stripes sliding along
-	local moving = {}
-
-	-- How bright a color looks, from 0 to 1
-	local function brightness(color)
-		return 0.3 * color.R + 0.59 * color.G + 0.11 * color.B
-	end
-
-	-- Paints stripes across just the words, not the empty space beside them
-	local function wrapWords(gradient, source, colors, phase, leftAligned)
-		local total, words = source.AbsoluteSize.X, source.TextBounds.X
-		local share = total > 0 and words > 0 and math.clamp(words / total, 0.03, 1) or 1
-		local count = math.clamp(math.round((words > 0 and words or 60) / 9), 1, 9)
-		local from = leftAligned and 0 or (1 - share) / 2
-		gradient.Color = stripes(colors, count, from, from + share, phase)
-	end
-
-	local tabs = { [MainTabBtn] = true, [TeamersTabBtn] = true, [SkinsTabBtn] = true, [AvatarTabBtn] = true, [NameTabBtn] = true, [LogsTabBtn] = true, [SettingsTabBtn] = true }
-
-	-- A gradient would also tint the button itself, so the striped words go on
-	-- a see-through label on top and the button's own words are hidden
-	local function wrapButton(button)
-		if button.Text == "" or button.TextTransparency == 1 then
-			return
-		end
-		local label = makeText(button, button.Text, UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 1, 0), button.TextSize)
-		label.Name = "GiftText"
-		label.Font = button.Font
-		label.TextTruncate = button.TextTruncate
-		button.TextTransparency = 1
-		local gradient = addGradient(label)
-
-		-- The open tab gets a bow on its corner
-		local bow = tabs[button] and makeBow(button, UDim2.new(1, -16, 0, -6), RIBBON_RED)
-
-		local function paint(phase)
-			local bright = brightness(button.BackgroundColor3) > 0.3
-			wrapWords(gradient, button, bright and GOLDEN or CANDY, phase or 0, false)
-			-- Buttons with grey words (closed tabs) stay a bit dimmer
-			label.TextTransparency = brightness(button.TextColor3) < 0.75 and 0.25 or 0
-			if bow then
-				bow.Visible = button.TextColor3 == SNOW
-			end
-		end
-
-		button:GetPropertyChangedSignal("Text"):Connect(function()
-			label.Text = button.Text
-			paint()
-		end)
-		for _, property in ipairs({ "TextSize", "TextBounds", "AbsoluteSize", "BackgroundColor3", "TextColor3" }) do
-			button:GetPropertyChangedSignal(property):Connect(function()
-				label.TextSize = button.TextSize
-				paint()
-			end)
-		end
-		button.MouseEnter:Connect(function()
-			moving[button] = paint
-		end)
-		button.MouseLeave:Connect(function()
-			moving[button] = nil
-			paint()
-		end)
-		paint()
-	end
-
-	for _, object in ipairs(MainFrame:GetDescendants()) do
-		if object:IsA("TextButton") then
-			wrapButton(object)
-		end
-	end
-	MainFrame.DescendantAdded:Connect(function(object)
-		if object:IsA("TextButton") then
-			task.defer(function()
-				if object.Parent then
-					wrapButton(object)
-				end
-			end)
-		end
-	end)
-
-	-- Title and footer have no background, so they can be striped directly
-	TitleLabel.Position = UDim2.new(0, 34, 0, 0)
-	TitleLabel.TextColor3 = SNOW
-	local titleGradient = addGradient(TitleLabel)
-	moving[TitleLabel] = function(phase)
-		wrapWords(titleGradient, TitleLabel, CANDY, phase, true)
-	end
-	makeText(TopBar, "\u{1F384}", UDim2.new(0, 9, 0, 0), UDim2.new(0, 22, 1, 0), 16)
-	makeText(TopBar, "\u{1F381}", UDim2.new(0, 102, 0, 0), UDim2.new(0, 22, 1, 0), 15)
-
-	FooterLabel.TextColor3 = SNOW
-	local footerGradient = addGradient(FooterLabel)
-	local function paintFooter()
-		wrapWords(footerGradient, FooterLabel, CANDY, 0, false)
-	end
-	FooterLabel:GetPropertyChangedSignal("TextBounds"):Connect(paintFooter)
-	paintFooter()
-	makeText(ContentFrame, "\u{2B50}", UDim2.new(0.5, -72, 1, -18), UDim2.new(0, 16, 0, 16), 11)
-	makeText(ContentFrame, "\u{2B50}", UDim2.new(0.5, 56, 1, -18), UDim2.new(0, 16, 0, 16), 11)
-
-	-- ---- Countdown ----
-
-	local function greeting()
-		local now = os.date("*t")
-		if now.month == 12 and now.day == 25 then
-			return "Merry Christmas!"
-		elseif now.month == 12 and now.day > 25 then
-			return "Happy Holidays!"
-		end
-		local today = os.time({ year = now.year, month = now.month, day = now.day, hour = 12 })
-		local christmas = os.time({ year = now.year, month = 12, day = 25, hour = 12 })
-		local days = math.round((christmas - today) / 86400)
-		return days == 1 and "1 day until Christmas!" or days .. " days until Christmas!"
-	end
-	local Countdown = makeText(TopBar, greeting(), UDim2.new(0, 132, 0, 0), UDim2.new(0, 200, 1, 0), 12)
-	Countdown.TextColor3 = GOLD
-	Countdown.TextXAlignment = Enum.TextXAlignment.Left
-
-	-- ---- Presents: a ribbon and bow on the big buttons ----
-
-	local ribbonColors = { RIBBON_RED, RIBBON_GREEN, RIBBON_GOLD }
-	for index, button in ipairs({ EspBtn, BagBtn, BringBagBtn, BringStatueBtn, WinBtn, DetectBtn }) do
-		local color = ribbonColors[(index - 1) % #ribbonColors + 1]
-		local ribbon = makeShape(button, 18, 0, 6, 0, color)
-		ribbon.Size = UDim2.new(0, 6, 1, 0)
-		makeBow(button, UDim2.new(0, 10, 0.5, -6), color)
-	end
-
-	-- ---- Candy cane border ----
-
-	MainStroke.Color = SNOW
-	MainStroke.Thickness = 2
-	local borderGradient = addGradient(MainStroke)
-	borderGradient.Rotation = 35
-	moving[MainStroke] = function(phase)
-		borderGradient.Color = stripes({ SNOW, RIBBON_RED, SNOW, RIBBON_GREEN }, 9, 0, 1, phase / 2)
-	end
-
-	-- ---- Lights under the top bar and snow on top ----
-
-	local Lights = makeShape(MainFrame, 0, 37, 0, 10, SNOW)
-	Lights.Size = UDim2.new(1, 0, 0, 10)
-	Lights.BackgroundTransparency = 1
-	Lights.ZIndex = 2
-	local wire = makeShape(Lights, 0, 0, 0, 1, Color3.fromRGB(30, 92, 52))
-	wire.Size = UDim2.new(1, 0, 0, 1)
-
-	local bulbs = {}
-	local bulbColors = { Color3.fromRGB(255, 70, 70), Color3.fromRGB(70, 220, 100), Color3.fromRGB(255, 205, 70), Color3.fromRGB(80, 170, 255) }
-	for index = 1, 20 do
-		table.insert(bulbs, makeShape(Lights, index * 22 - 14, 1, 5, 7, bulbColors[(index - 1) % #bulbColors + 1], 3))
-	end
-
-	-- Puffy snow piled on the window's top edge
-	for index = 0, 32 do
-		local size = 10 + (index * 7) % 9
-		makeShape(MainFrame, 4 + index * 13, -math.floor(size / 2) - 1, size + 4, size, Color3.fromRGB(243, 248, 255), 9).ZIndex = 2
-	end
-
-	-- ---- Falling snow, behind the buttons and in front of the background ----
-
-	local SnowArea = makeShape(MainFrame, 0, 0, 0, 0, SNOW)
-	SnowArea.Size = UDim2.new(1, 0, 1, 0)
-	SnowArea.BackgroundTransparency = 1
-	SnowArea.ClipsDescendants = true
-	SnowArea.ZIndex = 0
-
-	for index = 1, 18 do
-		task.spawn(function()
-			local size = math.random(2, 5)
-			local flake = makeShape(SnowArea, 0, -10, size, size, SNOW, 3)
-			flake.BackgroundTransparency = math.random(30, 65) / 100
-			task.wait(index * 0.4)
-			while flake.Parent and ScreenGui.Parent do
-				local x = math.random()
-				flake.Position = UDim2.new(x, 0, 0, -8)
-				local seconds = math.random(60, 110) / 10
-				TweenService:Create(flake, TweenInfo.new(seconds, Enum.EasingStyle.Linear), {
-					Position = UDim2.new(x, math.random(-30, 30), 1, 8),
-				}):Play()
-				task.wait(seconds)
-			end
-		end)
-	end
-
-	-- Slides the stripes and blinks the lights until the menu is closed
-	task.spawn(function()
-		local step = 0
-		while ScreenGui.Parent do
-			for object, paint in pairs(moving) do
-				if object.Parent then
-					paint(step * 0.12)
-				else
-					moving[object] = nil
-				end
-			end
-			if step % 6 == 0 then
-				for index, bulb in ipairs(bulbs) do
-					bulb.BackgroundTransparency = (index + step / 6) % 2 == 0 and 0 or 0.6
-				end
-			end
-			step += 1
-			task.wait(0.1)
-		end
-	end)
-end
-
-if CHRISTMAS then
-	-- If the decorations ever fail, the rest of the menu still works
-	local ok, problem = pcall(addChristmas)
-	if not ok then
-		addLog("Christmas decorations failed: " .. tostring(problem), Color3.fromRGB(255, 120, 120))
-	end
-end
-
 -- Initialize both ESP buttons
 local statueESP = createESPController({
 	name = "Statue ESP",
@@ -5079,14 +4860,6 @@ AAAABQAAAAAFAEE4AAFsAAVNrgl5AAvIeAAq8onQBCIRpUAB/9k=]]
 	waitFor(0.5, function()
 		return music.IsLoaded
 	end)
-	if not music.IsLoaded and not started then
-		-- Backup song: another Carol of the Bells from Roblox's library
-		music.SoundId = "rbxassetid://1838776351"
-		waitFor(1.5, function()
-			return music.IsLoaded
-		end)
-	end
-
 	music:Play()
 	started = true
 	local limit = tick() + LENGTH + 1
