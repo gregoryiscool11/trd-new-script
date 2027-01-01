@@ -4432,17 +4432,30 @@ do
 
 	local Status = Instance.new("TextLabel")
 	Status.Size = UDim2.new(1, -16, 0, 18)
-	Status.Position = UDim2.new(0, 8, 0, 38)
+	Status.Position = UDim2.new(0, 8, 0, 74)
 	Status.BackgroundTransparency = 1
 	Status.Text = "Stand at the obby's start, then pick it"
+
+	local Notice = Instance.new("TextLabel")
+	Notice.Size = UDim2.new(1, -16, 0, 34)
+	Notice.Position = UDim2.new(0, 8, 0, 38)
+	Notice.BackgroundColor3 = Color3.fromRGB(90, 66, 20)
+	Notice.BorderSizePixel = 0
+	Notice.Text = "CLICK WHATEVER AUTOPLAY U NEED RIGHT WHEN THE COUNTDOWN HITS 0 ON THE CHALLENGE IT DOES NOT AUTO RUN THE RECORDINGS FOR U"
+	Notice.TextColor3 = Color3.fromRGB(255, 225, 120)
+	Notice.TextSize = 11
+	Notice.TextWrapped = true
+	Notice.Font = Enum.Font.GothamBold
+	Notice.Parent = AutoplayPage
+	addCorner(Notice, 6)
 	Status.TextColor3 = Color3.fromRGB(150, 158, 178)
 	Status.TextSize = 12
 	Status.Font = Enum.Font.Gotham
 	Status.Parent = AutoplayPage
 
 	local List = Instance.new("ScrollingFrame")
-	List.Size = UDim2.new(1, -16, 1, -68)
-	List.Position = UDim2.new(0, 8, 0, 60)
+	List.Size = UDim2.new(1, -16, 1, -100)
+	List.Position = UDim2.new(0, 8, 0, 96)
 	List.BackgroundTransparency = 1
 	List.BorderSizePixel = 0
 	List.ScrollBarThickness = 4
